@@ -10,6 +10,8 @@ export interface Context {
   kubernetesContext: string
   kubernetesClusterDomain: string
   kubernetesNamespace: string
+  kubernetesCertificateAuthorityData?: string
+  kubernetesCertificateAuthority?: string
   isPost: boolean
 }
 
@@ -20,6 +22,12 @@ export async function getContext(): Promise<Context> {
     'kubernetesClusterDomain'
   )
   const kubernetesNamespace: string = core.getInput('kubernetesNamespace')
+  const kubernetesCertificateAuthorityData: string = core.getInput(
+    'kubernetesCertificateAuthorityData'
+  )
+  const kubernetesCertificateAuthority: string = core.getInput(
+    'kubernetesCertificateAuthority'
+  )
   const post: boolean = isPost()
 
   let kubernetesServer = kubernetesServerRaw
@@ -32,6 +40,8 @@ export async function getContext(): Promise<Context> {
     kubernetesContext,
     kubernetesClusterDomain,
     kubernetesNamespace,
+    kubernetesCertificateAuthorityData,
+    kubernetesCertificateAuthority,
     isPost: post
   }
 
@@ -40,6 +50,14 @@ export async function getContext(): Promise<Context> {
   core.saveState('kubernetesContext', context.kubernetesContext)
   core.saveState('kubernetesClusterDomain', context.kubernetesClusterDomain)
   core.saveState('kubernetesNamespace', context.kubernetesNamespace)
+  core.saveState(
+    'kubernetesCertificateAuthorityData',
+    context.kubernetesCertificateAuthorityData
+  )
+  core.saveState(
+    'kubernetesCertificateAuthority',
+    context.kubernetesCertificateAuthority
+  )
 
   return context
 }
@@ -51,6 +69,12 @@ export async function loadState(): Promise<Context> {
     kubernetesContext: core.getState('kubernetesContext'),
     kubernetesClusterDomain: core.getState('kubernetesClusterDomain'),
     kubernetesNamespace: core.getState('kubernetesNamespace'),
+    kubernetesCertificateAuthorityData: core.getState(
+      'kubernetesCertificateAuthorityData'
+    ),
+    kubernetesCertificateAuthority: core.getState(
+      'kubernetesCertificateAuthority'
+    ),
     isPost: post
   }
   return context
