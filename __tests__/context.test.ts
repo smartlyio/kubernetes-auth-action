@@ -37,7 +37,7 @@ describe('get input context', () => {
     }
     const savedState: Record<string, string> = {}
     mocked(getInput).mockImplementation(name => {
-      return inputs[name]
+      return inputs[name] ?? ''
     })
     mocked(saveState).mockImplementation((name, value) => {
       if (typeof value === 'string') {
@@ -47,7 +47,7 @@ describe('get input context', () => {
       }
     })
     mocked(getState).mockImplementation(name => {
-      return savedState[name]
+      return savedState[name] ?? ''
     })
 
     const expectedContext: Context = {
@@ -55,6 +55,53 @@ describe('get input context', () => {
       kubernetesContext: 'context',
       kubernetesClusterDomain: 'kube.example.com',
       kubernetesNamespace: 'application',
+      kubernetesCertificateAuthorityData: '',
+      kubernetesCertificateAuthority: '',
+      isPost: false
+    }
+
+    const mainContext: Context = await getContext()
+    expect(mainContext).toEqual(expectedContext)
+
+    process.env['STATE_isPost'] = '1'
+    expectedContext.isPost = true
+    const postContext: Context = await loadState()
+    expect(postContext).toEqual(expectedContext)
+  })
+
+  test('reads and persists CA certificate inputs', async () => {
+    const inputs: Record<string, string> = {
+      kubernetesServer: 'https://custom.example.com:8443',
+      kubernetesContext: 'context',
+      kubernetesClusterDomain: 'kube.example.com',
+      kubernetesNamespace: 'application',
+      kubernetesCertificateAuthorityData:
+        'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t',
+      kubernetesCertificateAuthority: '/etc/ssl/certs/kube-ca.pem'
+    }
+    const savedState: Record<string, string> = {}
+    mocked(getInput).mockImplementation(name => {
+      return inputs[name] ?? ''
+    })
+    mocked(saveState).mockImplementation((name, value) => {
+      if (typeof value === 'string') {
+        savedState[name] = value
+      } else {
+        savedState[name] = JSON.stringify(value)
+      }
+    })
+    mocked(getState).mockImplementation(name => {
+      return savedState[name] ?? ''
+    })
+
+    const expectedContext: Context = {
+      kubernetesServer: 'https://custom.example.com:8443',
+      kubernetesContext: 'context',
+      kubernetesClusterDomain: 'kube.example.com',
+      kubernetesNamespace: 'application',
+      kubernetesCertificateAuthorityData:
+        'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t',
+      kubernetesCertificateAuthority: '/etc/ssl/certs/kube-ca.pem',
       isPost: false
     }
 

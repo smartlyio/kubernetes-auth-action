@@ -52,6 +52,8 @@ function getContext() {
         const kubernetesContext = core.getInput('kubernetesContext');
         const kubernetesClusterDomain = core.getInput('kubernetesClusterDomain');
         const kubernetesNamespace = core.getInput('kubernetesNamespace');
+        const kubernetesCertificateAuthorityData = core.getInput('kubernetesCertificateAuthorityData');
+        const kubernetesCertificateAuthority = core.getInput('kubernetesCertificateAuthority');
         const post = isPost();
         let kubernetesServer = kubernetesServerRaw;
         if (kubernetesServer === '') {
@@ -62,6 +64,8 @@ function getContext() {
             kubernetesContext,
             kubernetesClusterDomain,
             kubernetesNamespace,
+            kubernetesCertificateAuthorityData,
+            kubernetesCertificateAuthority,
             isPost: post
         };
         core.saveState('isPost', post);
@@ -69,6 +73,8 @@ function getContext() {
         core.saveState('kubernetesContext', context.kubernetesContext);
         core.saveState('kubernetesClusterDomain', context.kubernetesClusterDomain);
         core.saveState('kubernetesNamespace', context.kubernetesNamespace);
+        core.saveState('kubernetesCertificateAuthorityData', context.kubernetesCertificateAuthorityData);
+        core.saveState('kubernetesCertificateAuthority', context.kubernetesCertificateAuthority);
         return context;
     });
 }
@@ -81,6 +87,8 @@ function loadState() {
             kubernetesContext: core.getState('kubernetesContext'),
             kubernetesClusterDomain: core.getState('kubernetesClusterDomain'),
             kubernetesNamespace: core.getState('kubernetesNamespace'),
+            kubernetesCertificateAuthorityData: core.getState('kubernetesCertificateAuthorityData'),
+            kubernetesCertificateAuthority: core.getState('kubernetesCertificateAuthority'),
             isPost: post
         };
         return context;
@@ -131,16 +139,61 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.deconfigureKube = exports.configureKube = void 0;
 const exec = __importStar(__nccwpck_require__(514));
+const fs = __importStar(__nccwpck_require__(147));
+const os = __importStar(__nccwpck_require__(37));
+const path = __importStar(__nccwpck_require__(17));
+function decodeCertificateAuthorityData(caData) {
+    const normalized = caData.replace(/\s+/g, '');
+    if (normalized.length === 0 ||
+        normalized.length % 4 !== 0 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(normalized)) {
+        throw new Error('Invalid kubernetesCertificateAuthorityData: expected base64-encoded PEM certificate data');
+    }
+    const decoded = Buffer.from(normalized, 'base64');
+    if (decoded.length === 0 || decoded.toString('base64') !== normalized) {
+        throw new Error('Invalid kubernetesCertificateAuthorityData: expected base64-encoded PEM certificate data');
+    }
+    const decodedText = decoded.toString('utf8');
+    if (!/-----BEGIN [A-Z0-9 ]*CERTIFICATE-----/.test(decodedText) ||
+        !/-----END [A-Z0-9 ]*CERTIFICATE-----/.test(decodedText)) {
+        throw new Error('Invalid kubernetesCertificateAuthorityData: decoded value is not a PEM-encoded certificate');
+    }
+    return decoded;
+}
 function configureKube(context) {
     return __awaiter(this, void 0, void 0, function* () {
+        var _a, _b, _c, _d;
         if (!process.env.KUBERNETES_AUTH_TOKEN) {
             throw new Error('No KUBERNETES_AUTH_TOKEN value provided in the environment');
         }
-        yield exec.exec('kubectl config set-cluster', [
+        const caData = (_b = (_a = context.kubernetesCertificateAuthorityData) === null || _a === void 0 ? void 0 : _a.trim()) !== null && _b !== void 0 ? _b : '';
+        const caFile = (_d = (_c = context.kubernetesCertificateAuthority) === null || _c === void 0 ? void 0 : _c.trim()) !== null && _d !== void 0 ? _d : '';
+        if (caData && caFile) {
+            throw new Error('Cannot specify both kubernetesCertificateAuthority and kubernetesCertificateAuthorityData');
+        }
+        const setClusterArgs = [
             context.kubernetesContext,
-            `--server=${context.kubernetesServer}`,
-            `--insecure-skip-tls-verify=true`
-        ]);
+            `--server=${context.kubernetesServer}`
+        ];
+        let tempDir;
+        try {
+            if (caData) {
+                const decodedCa = decodeCertificateAuthorityData(caData);
+                tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kubernetes-auth-action-'));
+                const tempCaPath = path.join(tempDir, 'ca.crt');
+                fs.writeFileSync(tempCaPath, decodedCa, { mode: 0o600 });
+                setClusterArgs.push(`--certificate-authority=${tempCaPath}`, '--embed-certs=true');
+            }
+            else if (caFile) {
+                setClusterArgs.push(`--certificate-authority=${caFile}`, '--embed-certs=true');
+            }
+            yield exec.exec('kubectl config set-cluster', setClusterArgs);
+        }
+        finally {
+            if (tempDir) {
+                fs.rmSync(tempDir, { recursive: true, force: true });
+            }
+        }
         yield exec.exec(`kubectl config set-context`, [
             context.kubernetesContext,
             `--user=deploy`,

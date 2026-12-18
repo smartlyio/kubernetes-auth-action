@@ -14,6 +14,12 @@ inputs:
   kubernetesNamespace:
     description: 'Kubernetes namespace name. Should be similar to service name.'
     required: true
+  kubernetesCertificateAuthorityData:
+    description: 'Base64-encoded PEM certificate authority data for verifying the Kubernetes API server TLS certificate. Mutually exclusive with kubernetesCertificateAuthority.'
+    required: false
+  kubernetesCertificateAuthority:
+    description: 'Path to a PEM-encoded certificate authority file for verifying the Kubernetes API server TLS certificate. Mutually exclusive with kubernetesCertificateAuthorityData.'
+    required: false
 runs:
   using: 'node24'
   main: 'dist/index.js'

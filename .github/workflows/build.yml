@@ -46,6 +46,49 @@ jobs:
         kubernetesContext: testContext
         kubernetesNamespace: testNamespace
         kubernetesClusterDomain: cluster.local
+    - name: Verify default kubeconfig enforces TLS verification
+      run: |
+        SERVER="$(kubectl config view --raw -o jsonpath='{.clusters[?(@.name=="testContext")].cluster.server}')"
+        INSECURE="$(kubectl config view --raw -o jsonpath='{.clusters[?(@.name=="testContext")].cluster.insecure-skip-tls-verify}')"
+        test "$SERVER" = "testServer"
+        test -z "$INSECURE"
+    - name: Generate test CA certificate
+      id: ca
+      run: |
+        openssl req -x509 -newkey rsa:2048 -keyout /tmp/test-ca.key -out /tmp/test-ca.crt -days 1 -nodes -subj "/CN=test-ca"
+        echo "ca_data=$(base64 -w 0 /tmp/test-ca.crt)" >> "$GITHUB_OUTPUT"
+    - name: Test executing the action with CA data
+      uses: ./
+      env:
+        KUBERNETES_AUTH_TOKEN: test
+      with:
+        kubernetesServer: https://test-ca-data.cluster.local:6443
+        kubernetesContext: testContextCaData
+        kubernetesNamespace: testNamespace
+        kubernetesClusterDomain: cluster.local
+        kubernetesCertificateAuthorityData: ${{ steps.ca.outputs.ca_data }}
+    - name: Verify CA data kubeconfig
+      run: |
+        CA_DATA="$(kubectl config view --raw -o jsonpath='{.clusters[?(@.name=="testContextCaData")].cluster.certificate-authority-data}')"
+        INSECURE="$(kubectl config view --raw -o jsonpath='{.clusters[?(@.name=="testContextCaData")].cluster.insecure-skip-tls-verify}')"
+        test "$CA_DATA" = "${{ steps.ca.outputs.ca_data }}"
+        test -z "$INSECURE"
+    - name: Test executing the action with CA file
+      uses: ./
+      env:
+        KUBERNETES_AUTH_TOKEN: test
+      with:
+        kubernetesServer: https://test-ca-file.cluster.local:6443
+        kubernetesContext: testContextCaFile
+        kubernetesNamespace: testNamespace
+        kubernetesClusterDomain: cluster.local
+        kubernetesCertificateAuthority: /tmp/test-ca.crt
+    - name: Verify CA file kubeconfig
+      run: |
+        CA_DATA="$(kubectl config view --raw -o jsonpath='{.clusters[?(@.name=="testContextCaFile")].cluster.certificate-authority-data}')"
+        INSECURE="$(kubectl config view --raw -o jsonpath='{.clusters[?(@.name=="testContextCaFile")].cluster.insecure-skip-tls-verify}')"
+        test "$CA_DATA" = "${{ steps.ca.outputs.ca_data }}"
+        test -z "$INSECURE"
 
   release:
     runs-on: ubuntu-24.04
