@@ -21,6 +21,6 @@ inputs:
     description: 'Path to a PEM-encoded certificate authority file for verifying the Kubernetes API server TLS certificate. Mutually exclusive with kubernetesCertificateAuthorityData.'
     required: false
 runs:
-  using: 'node24'
+  using: 'node26'
   main: 'dist/index.js'
   post: 'dist/index.js'
